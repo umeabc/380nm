@@ -39,7 +39,7 @@
 - **图库标记**：被已发布任务用过的图片在图库中绿色高亮并显示"已发布 ×N"徽标
 - **链接导入图库**：粘贴 Pixiv 作品页 / X(Twitter) 推文 / 直接图片链接，自动抓取原图入库（多页作品全部导入；实现参考 moeflow：Pixiv 走 `ajax/illust` + pximg Referer，X 走 `cdn.syndication.twimg.com` 公开接口 + `?name=orig` 原图，失败回退 og:image）。服务器无法直连 Pixiv/X 时，管理员在「全站设置」里配置下载代理即可；R18 / 受限内容可在全站设置里配置 Pixiv PHPSESSID 与 X auth_token/ct0（对所有用户生效）
 - **运行日志**：全流程记录，可按用户隔离查看，日志可跳转对应任务
-- **存储可切换**：默认本地磁盘，可切换 Cloudflare R2（S3 兼容）驱动，并附本地图库迁移脚本
+- **存储可切换**：默认本地磁盘，可切换 Cloudflare R2（S3 兼容）或 imgstore（自建图片服务）驱动，并附本地图库迁移脚本
 
 ## 快速开始
 
@@ -114,7 +114,11 @@ B 站给每个账号发的 `SESSDATA` 会过期。有登录链（`refresh_token`
 | `PORT` | 8787 | 服务端口 |
 | `HOST` | 127.0.0.1 | 监听地址（Docker 内为 0.0.0.0） |
 | `DATA_DIR` | `data/` | 数据目录（`db.json`、上传、派生缓存、续期恢复侧文件都在这里）；**同一 DATA_DIR 只允许一个进程读写** |
-| `STORAGE_DRIVER` | local | `local` 或 `r2` |
+| `STORAGE_DRIVER` | local | `local`、`r2` 或 `imgstore` |
+| `IMGSTORE_BASE_URL` | — | imgstore 写 API 地址，选择 imgstore 时必填 |
+| `IMGSTORE_API_KEY` | — | imgstore 写操作密钥，选择 imgstore 时必填 |
+| `IMGSTORE_PUBLIC_BASE` | — | imgstore 公网读地址前缀，选择 imgstore 时必填 |
+| `IMGSTORE_PREFIX` | uploads | imgstore 对象路径前缀，与公网读地址对应 |
 | `UPLOAD_DIR` | data/uploads | 本地图片目录（仅 `local` 驱动） |
 | `SCHEDULER_INTERVAL` | 20000 | 队列扫描间隔（毫秒） |
 | `MAX_ATTEMPTS` | 3 | 发布失败最大尝试次数 |
@@ -277,7 +281,7 @@ docker compose up -d
 │   ├── zip.js             图库导出 ZIP
 │   ├── routes.js          REST API（登录 / 用户管理 / 按用户隔离的数据接口）
 │   └── storage/
-│       ├── index.js       存储工厂（local / r2）
+│       ├── index.js       存储工厂（local / r2 / imgstore）
 │       ├── local.js       本地存储（含 fileForRead / statForThumbnail 的 realpath 包含性检查）
 │       └── r2.js          Cloudflare R2 存储（S3 兼容）
 ├── public/                多页面前端（v2 紫色工作台，移动端自适应）
@@ -382,3 +386,11 @@ sharp声明^0.35.5、lock锁定0.35.5，lock保留Windows及linuxmusl optional�
 ## 免责声明
 
 本项目仅供学习与个人自动化使用，请使用自己的账号与 Cookie，遵守B站社区规范，勿用于刷量等违规行为；因使用本项目产生的账号风险由使用者自行承担。
+
+## 存储驱动与部署检查
+
+`STORAGE_DRIVER` 支持 `local`（默认本地磁盘）、`r2`（Cloudflare R2）与 `imgstore`（自建图片服务）。留空使用 local；选择 imgstore 后必须填写 `IMGSTORE_BASE_URL`（写 API 地址）、`IMGSTORE_API_KEY`（写操作密钥）与 `IMGSTORE_PUBLIC_BASE`（公网读地址前缀）。`IMGSTORE_PREFIX` 默认 `uploads`，需与公网读地址路径对应。
+
+例如写地址 `https://images.example.com`、读前缀 `https://images.example.com/files/uploads/`，生成 key 为 `YYYYMM/时间戳-随机值.jpg`，数据库 URL 为 `https://images.example.com/files/uploads/YYYYMM/时间戳-随机值.jpg`。缩略图通过 `statForThumbnail` / `readForThumbnail` 从写地址的 `/files/<prefix>/<key>` 远程读取原图，缓存仍在本地。
+
+部署覆盖源码前执行 `npm run check`（包含 `npm run check:driver`）。检查读取仓库根目录 `.env`，同名进程环境变量优先；不支持的驱动、缺失的驱动实现或 imgstore 必填项缺失都会非零退出，并显示中文错误。检查不访问网络，不输出密钥。直接启动应用仍需导出环境变量；Docker 部署需确保实际部署配置将这些变量传入容器。

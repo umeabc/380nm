@@ -27,6 +27,12 @@ const config = {
   storage: {
     driver: process.env.STORAGE_DRIVER || 'local',
     localDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads'),
+    imgstore: {
+      baseUrl: process.env.IMGSTORE_BASE_URL || '',
+      apiKey: process.env.IMGSTORE_API_KEY || '',
+      publicBase: process.env.IMGSTORE_PUBLIC_BASE || '',
+      prefix: process.env.IMGSTORE_PREFIX || 'uploads'
+    },
     r2: {
       accountId: process.env.R2_ACCOUNT_ID || '',
       accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
