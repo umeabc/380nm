@@ -1,5 +1,7 @@
 /* 380nm · 共享外壳与工具（所有页面引用） */
 'use strict';
+// 缩略图缓存版本由 scripts/bust-assets.js 随发布自动同步。
+var THUMB_V = '2.0.18';
 window.App = (function () {
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -615,7 +617,7 @@ window.App = (function () {
     if (w === 0) return url; // 原图保留存储后端提供的地址。
     if (![240, 480].includes(w)) throw new Error('缩略尺寸仅支持240/480');
     if (!image || !image.key || /^(blob:|data:)/i.test(url)) return url;
-    return '/api/thumb/' + image.key.split('/').map(encodeURIComponent).join('/') + '?w=' + w;
+    return '/api/thumb/' + image.key.split('/').map(encodeURIComponent).join('/') + '?w=' + w + '&v=' + THUMB_V;
   }
 
   return {

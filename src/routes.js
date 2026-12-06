@@ -86,6 +86,8 @@ module.exports = function createRoutes(ctx) {
   const thumbConfig = thumbnailConfig();
   const thumbs = createThumbnailService({ storage, config: thumbConfig });
   router.get('/thumb/*', requireAuth, async (req, res) => {
+    // 错误和降级响应禁止缓存，成功图片单独设置校验缓存策略。
+    res.set('Cache-Control', 'no-store');
     const controller = new AbortController();
     const disconnect = () => { if (!res.writableFinished) controller.abort(); };
     res.on('close', disconnect);
@@ -101,7 +103,7 @@ module.exports = function createRoutes(ctx) {
     };
     try {
       key = validateKey(req.params[0]);
-      if (Object.keys(req.query).some(k => k !== 'w') || (req.query.w !== undefined && !['240', '480'].includes(req.query.w))) {
+      if (Object.keys(req.query).some(k => k !== 'w' && k !== 'v') || (req.query.w !== undefined && !['240', '480'].includes(req.query.w))) {
         return res.status(400).json({ error: '非法缩略参数' });
       }
       // 与 /uploads 原图共用同一套归属判据（图库记录 + 可见任务快照）。
@@ -116,9 +118,12 @@ module.exports = function createRoutes(ctx) {
       res.set({ 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=0, must-revalidate', 'Vary': 'Cookie', 'ETag': result.etag });
       if ((req.headers['if-none-match'] || '').split(',').map(s => s.trim().replace(/^W\//, '')).includes(result.etag) || req.headers['if-none-match'] === '*') return res.status(304).end();
-      res.sendFile(result.file, err => { if (err && !res.headersSent && !res.destroyed) res.status(503).end(); });
+      res.sendFile(result.file, { cacheControl: false }, err => {
+        if (err && !res.headersSent && !res.destroyed) res.set('Cache-Control', 'no-store').status(503).end();
+      });
     } catch (e) {
       if (res.destroyed) return;
+      res.set('Cache-Control', 'no-store');
       const code = e.code || e.name;
       if (code === 'BAD_KEY') return res.status(400).json({ error: '非法图片 key' });
       if (['ENOENT', 'NoSuchKey', 'NoSuchObject', 'NotFound'].includes(code) || e.$metadata?.httpStatusCode === 404) return res.status(404).json({ error: '图片不存在' });

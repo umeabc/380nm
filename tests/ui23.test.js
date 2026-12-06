@@ -23,7 +23,7 @@ test('共享图片映射仅计入正确状态并保留最近/下一次时间', (
   assert.equal(app.pendingImageMap(jobs).a.next,'2026-11-03T09:00:00Z');
   assert.equal(app.publishedImageMap(jobs).a.count,1);
   assert.equal(app.publishedImageMap(jobs).a.last,'2026-11-01T09:00:00Z');
-  assert.equal(app.imageSrc({key:'a b/image.jpg',url:'/original.jpg'},240),'/api/thumb/a%20b/image.jpg?w=240');
+  assert.equal(app.imageSrc({key:'a b/image.jpg',url:'/original.jpg'},240),'/api/thumb/a%20b/image.jpg?w=240&v=' + require('../package.json').version);
   assert.throws(()=>app.imageSrc({key:'a'},999));
 });
 test('卡片隐藏可恢复、按用户隔离，禁用存储时仍可操作', () => {

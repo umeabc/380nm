@@ -10,8 +10,9 @@ test('imageSrc逐段编码、固定尺寸、预览和原对象不变', () => {
   vm.runInNewContext(read('public/js/common.js'), sandbox);
   const image = { key: 'dyn/中文 空格#&.png', url: 'https://original.test/image.png', name: 'x' };
   const before = JSON.stringify(image);
-  assert.equal(sandbox.window.App.imageSrc(image), '/api/thumb/dyn/' + encodeURIComponent('中文 空格#&.png') + '?w=240');
-  assert.match(sandbox.window.App.imageSrc(image, 480), /w=480$/);
+  assert.equal(sandbox.window.App.imageSrc(image), '/api/thumb/dyn/' + encodeURIComponent('中文 空格#&.png') + '?w=240&v=' + require('../package.json').version);
+  assert.match(sandbox.window.App.imageSrc(image, 480), /w=480&v=/);
+  assert.equal(sandbox.window.App.imageSrc(image, 0), image.url);
   assert.equal(JSON.stringify(image), before);
   for (const url of ['blob:foo', 'data:image/png;base64,xx']) assert.equal(sandbox.window.App.imageSrc({ key: 'x', url }), url);
   assert.equal(sandbox.window.App.imageSrc({ url: 'avatar' }), 'avatar');
