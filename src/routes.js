@@ -3,6 +3,7 @@ const multer = require('multer');
 const path = require('path');
 const crypto = require('crypto');
 const { genId, sanitizeUser } = require('./store');
+const TextRender = require('../public/js/text-render');
 const { renderTemplate, renderBody, extractVariableKeys } = require('./render');
 const Staff = require('./staff');
 const { templateColumns } = require('./template-columns');
@@ -47,8 +48,8 @@ function validateTemplate(body) {
   const { name, content, variables = [], maxImages, category = 'dynamic', signatureFormat = '' } = body || {};
   if (!['dynamic', 'batch'].includes(category)) return { error: '模板类别必须为 dynamic 或 batch' };
   if (typeof signatureFormat !== 'string' || signatureFormat.length > 2000) return { error: '署名格式须为不超过 2000 字的文本' };
-  const signatureKeys = ['author', 'handle', 'pixivId', 'sourceUrl'];
-  if (extractVariableKeys(signatureFormat).some(k => !signatureKeys.includes(k) && k.toLowerCase() !== 'origauthor' && !Staff.isKey(k))) return { error: '署名格式仅支持 author、handle、pixivId、sourceUrl、origAuthor、staffN 及旧人员别名占位符' };
+  const signatureKeys = ['author', 'handle', 'pixivId', 'pixivPicId', 'sourceUrl'];
+  if (extractVariableKeys(signatureFormat).some(k => !signatureKeys.includes(k) && k.toLowerCase() !== 'origauthor' && !Staff.isKey(k))) return { error: '署名格式仅支持 author、handle、pixivId、pixivPicId、sourceUrl、origAuthor、staffN 及旧人员别名占位符' };
   if (!name || !String(name).trim()) return { error: '模板名称不能为空' };
   if (!content || !String(content).trim()) return { error: '模板内容不能为空' };
   if (!Array.isArray(variables)) return { error: '变量定义格式不正确' };
@@ -1116,7 +1117,7 @@ module.exports = function createRoutes(ctx) {
     }
 
     const staff = Staff.hasStaff(body) ? Staff.resolveStaff(body, store.listLibAccounts(), user.id) : undefined;
-    const text = renderBody(template, variables, staff).trim();
+    const text = renderBody(template, { url: body.url, ...variables }, staff).trim();
     if (!text) throw jobInputError('动态内容为空，请填写模板变量');
 
     const limit = Math.max(0, Math.min(MAX_IMAGES, template.maxImages ?? MAX_IMAGES));
@@ -1207,6 +1208,11 @@ module.exports = function createRoutes(ctx) {
   // ===================== 草稿（始终仅本人，不提供管理员越权） =====================
   // incomplete 始终派生，不信任客户端或旧数据中可能遗留的标记。
   function draftView(draft) {
+    const template = store.getTemplate(draft.templateId);
+    if (template && /\{\{\s*pixivPicId\s*\}\}/.test(template.signatureFormat || '')) {
+      const variables = { url: draft.url, ...draft.variables };
+      draft = { ...draft, text: renderBody(template, variables, Staff.readStaff(draft, store.listLibAccounts())).trim() };
+    }
     return { ...Staff.staffView(draft, store.listLibAccounts()), incomplete: !String(draft.text || '').trim() || !String(draft.scheduledAt || '').trim() };
   }
 
@@ -1268,7 +1274,7 @@ module.exports = function createRoutes(ctx) {
     const staff = staffChanged ? Staff.resolveStaff(body, store.listLibAccounts(), user.id)
       : Staff.hasStaff(input) ? Staff.readStaff(input, store.listLibAccounts()) : undefined;
     const text = !previous || Object.hasOwn(body, 'variables') || Object.hasOwn(body, 'templateId') || staffChanged
-      ? renderBody(template, variables, staff).trim() : previous.text;
+      ? renderBody(template, { url: input.url, ...variables }, staff).trim() : previous.text;
     if (!previous && (!text || !text.trim())) throw jobInputError('动态内容为空，请填写模板变量');
     let scheduledAt = input.scheduledAt;
     if (scheduledAt === null || scheduledAt === '') scheduledAt = '';
@@ -1334,8 +1340,9 @@ module.exports = function createRoutes(ctx) {
     } catch (e) { next(e); }
   });
   router.post('/drafts/:id/publish', requireAuth, async (req, res, next) => {
-    const draft = ownDraft(req, res);
-    if (!draft) return;
+    const original = ownDraft(req, res);
+    if (!original) return;
+    const draft = draftView(original);
     if (draftView(draft).incomplete) return res.status(400).json({ error: '草稿尚未完善：请填写正文和发布时间' });
     try {
       const account = store.listAccounts().find((item) => item.userId === req.user.id);
@@ -1359,7 +1366,7 @@ module.exports = function createRoutes(ctx) {
         templateId: draft.templateId, templateName: draft.templateName,
         accountId: account.id, accountName: account.uname || account.name,
         text: draft.text, images: draft.images, topic, title: draft.title,
-        type: draft.type, slots: slotsR.slots, staff: Staff.readStaff(draft, store.listLibAccounts()), variables: draft.variables || {},
+        type: draft.type, slots: slotsR.slots, staff: Staff.readStaff(draft, store.listLibAccounts()), variables: { url: draft.url, ...draft.variables },
         mentions: mergeLibraryMentions(draft.text, store.listLibAccounts(), draft.mentions || [], req.user.id),
         scheduledAt: when.toISOString(), status: 'pending', attempts: 0,
         lastError: null, publishedAt: null, dynamicId: '', dynamicUrl: '',
@@ -1577,7 +1584,7 @@ module.exports = function createRoutes(ctx) {
           const staff = Staff.hasStaff(row) ? Staff.resolveStaff(row, store.listLibAccounts(), req.user.id)
             : Staff.hasStaff(cfg) ? Staff.resolveStaff(cfg, store.listLibAccounts(), req.user.id) : undefined;
           const variables = tpl.category === 'batch'
-            ? { ...row.variables, sourceUrl: row.variables?.sourceUrl || row.url || '', title: row.title || '', body: row.body || '', credit: row.credit || renderTemplate(tpl.signatureFormat || '', { ...row.variables, sourceUrl: row.url || '' }, staff) }
+            ? { ...row.variables, pixivPicId: TextRender.resolvePixivPicId({ ...row.variables, sourceUrl: row.url || row.variables?.sourceUrl }), sourceUrl: row.variables?.sourceUrl || row.url || '', title: row.title || '', body: row.body || '', credit: row.credit || renderTemplate(tpl.signatureFormat || '', { ...row.variables, sourceUrl: row.url || '' }, staff) }
             : { ...row.variables, [mainVar.key]: row.body || row.credit };
           const images = normalized.selectedImages.map(key => {
             const img = store.listImages().find(i => i.key === key);
@@ -1676,7 +1683,7 @@ module.exports = function createRoutes(ctx) {
         const template = store.getTemplate(job.templateId);
         if (job.variables && template) {
           patch.variables = Staff.variables(job.variables, patch.staff);
-          if (text === undefined) patch.text = renderBody(template, patch.variables, patch.staff).trim();
+          if (text === undefined) patch.text = renderBody(template, { url: job.url, ...patch.variables }, patch.staff).trim();
           if (!patch.text && text === undefined) return res.status(400).json({ error: '内容不能为空' });
         }
       }

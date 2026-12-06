@@ -120,6 +120,10 @@
   }
   function collectVariables() {
     const vars = { credit: state.credit.text, origAuthor: state.credit.text };
+    for (const key of ['url', 'sourceUrl', 'platform', 'pixivPicId', 'pixivId', 'author', 'handle']) {
+      if (state.vars[key] !== undefined) vars[key] = state.vars[key];
+    }
+    if (state.credit.work) Object.assign(vars, state.credit.work, { pixivPicId: TextRender.workPixivPicId(state.credit.work) });
     $$('#var-fields [data-key]').forEach((el) => {
       let v = el.value;
       if (el.dataset.mention !== undefined && v && !v.startsWith('@')) v = '@' + v.trim();
@@ -729,7 +733,7 @@
       if (draft.templateId && !state.templates.some((tpl) => tpl.id === draft.templateId)) throw new Error('草稿所用模板已不可用，无法回填；请先恢复模板');
       activeTplId = draft.templateId || '';
       $('#sel-template').value = activeTplId;
-      state.vars = { ...(draft.variables || {}) };
+      state.vars = { url: draft.url, ...(draft.variables || {}) };
       state.credit.text = TextRender.resolveOrigAuthor(state.vars);
       $('#creditInput').value = state.credit.text;
       if (activeTplId) state.varsByTpl[activeTplId] = state.vars;

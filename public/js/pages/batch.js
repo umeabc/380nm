@@ -534,7 +534,7 @@
         row.work = work.work;
         row.images = work.images;
         row.credit = makeCredit(work.work, tpl, { ...row.variables, sourceUrl: row.url });
-        row.variables = { ...row.variables, origAuthor: row.variables?.origAuthor ?? work.work.author ?? '', author: work.work.author || '', handle: (work.work.handle || '').replace(/^@/, ''), pixivId: work.work.pixivId || '', sourceUrl: work.work.sourceUrl || row.url, credit: row.credit, desc: work.work.desc || work.work.description || '' };
+        row.variables = { ...row.variables, origAuthor: row.variables?.origAuthor ?? work.work.author ?? '', author: work.work.author || '', handle: (work.work.handle || '').replace(/^@/, ''), platform: work.work.platform, pixivPicId: TextRender.workPixivPicId(work.work), pixivId: work.work.pixivId || '', sourceUrl: work.work.sourceUrl || row.url, credit: row.credit, desc: work.work.desc || work.work.description || '' };
         row.body = tpl.category === 'batch' ? '' : row.credit;
         const limit = Math.max(0, Math.min(9, tpl.maxImages ?? 9));
         row.selectedImages = work.images.slice(0, limit);
@@ -635,7 +635,7 @@
     if (!author) author = handle || pixivId || '未知';
 
     if (tpl?.category === 'batch' && typeof tpl.signatureFormat === 'string') {
-      const vars = { ...people, origAuthor: people.origAuthor ?? work.author ?? '', author, handle: handle.replace(/^@/, ''), pixivId: pixivId || '', sourceUrl: work.sourceUrl || work.url || people.sourceUrl || '' };
+      const vars = { ...people, origAuthor: people.origAuthor ?? work.author ?? '', author, handle: handle.replace(/^@/, ''), platform: work.platform, pixivPicId: TextRender.workPixivPicId(work), pixivId: pixivId || '', sourceUrl: work.sourceUrl || work.url || people.sourceUrl || '' };
       return TextRender.render(tpl.signatureFormat, vars);
     }
     if (work.platform === 'pixiv') {
@@ -665,7 +665,7 @@
         row.work = result.work; row.images = result.images;
         row.selectedImages = result.images.slice(0, tpl.maxImages ?? 9);
         row.credit = makeCredit(result.work, tpl, { ...row.variables, sourceUrl: row.url }); row.body = tpl.category === 'batch' ? '' : row.credit;
-        row.variables = { ...row.variables, credit: row.credit, origAuthor: row.variables?.origAuthor ?? result.work.author ?? '', author: result.work.author || '', handle: result.work.handle || '', pixivId: result.work.pixivId || '', sourceUrl: row.url };
+        row.variables = { ...row.variables, credit: row.credit, origAuthor: row.variables?.origAuthor ?? result.work.author ?? '', author: result.work.author || '', handle: result.work.handle || '', platform: result.work.platform, pixivPicId: TextRender.workPixivPicId(result.work), pixivId: result.work.pixivId || '', sourceUrl: row.url };
         row.error = ''; row.jobError = ''; row.status = 'ready';
       } catch (e) { if (token !== state.parseToken) break; row.status = 'parse_failed'; row.error = e.message; row.jobError = e.message; }
     }
@@ -992,7 +992,7 @@
     box.querySelectorAll('[data-editor-id]').forEach(el => {
       const row = state.rows.find(r => r.id === el.dataset.editorId);
       el.querySelector('[data-field="title"]').addEventListener('input', e => saveTitle(row, e.target.value));
-      el.querySelector('[data-field="origAuthor"]').addEventListener('input', e => { row.variables = { ...row.variables, origAuthor: e.target.value }; const tpl = state.templates.find(t => t.id === rowConfig(row).templateId); if (TextRender.hasOrigAuthor(tpl?.signatureFormat)) row.credit = TextRender.render(tpl.signatureFormat, row.variables); debouncedSave(); });
+      el.querySelector('[data-field="origAuthor"]').addEventListener('input', e => { row.variables = { ...row.variables, origAuthor: e.target.value }; const tpl = state.templates.find(t => t.id === rowConfig(row).templateId); if (TextRender.hasOrigAuthor(tpl?.signatureFormat)) row.credit = TextRender.render(tpl.signatureFormat, { url: row.url, ...row.variables }); debouncedSave(); });
       el.querySelector('[data-field="body"]').addEventListener('input', e => { row.body = e.target.value; debouncedSave(); });
       el.querySelector('[data-field="topic"]').addEventListener('input', e => { row.topic = e.target.value.trim() ? { name: e.target.value.trim() } : null; debouncedSave(); });
       el.querySelectorAll('[data-image]').forEach(input => input.addEventListener('change', () => {

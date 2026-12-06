@@ -16,6 +16,7 @@ try { undici = require('undici'); } catch (e) { /* 未安装 undici 时不支持
 const http2 = require('http2');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+// Keep artwork path forms in sync with pixivPicIdFromUrl in public/js/text-render.js (zero-dependency UMD).
 const PIXIV_ARTWORK_RE = /pixiv\.net\/(?:artworks|i)\/?(\d+)/;
 const TWEET_URL_RE = /(?:status|statuses)\/(\d+)/;
 const TWEET_HOST_RE = /^https?:\/\/(www\.)?(x|twitter)\.com\//i;
